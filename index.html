@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>z(θ) = e^(θi) + e^(πθi)</title>
+    <style>
+        body {
+            margin: 0;
+            background: #0a0a1a;
+            color: #fff;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            font-family: monospace;
+            padding: 1rem 0;
+            overflow-x: hidden;
+        }
+        .controls {
+            margin: 1rem;
+            display: flex;
+            gap: 1.5rem;
+            align-items: center;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        .control-item {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        .color-group {
+            display: flex;
+            gap: 0.8rem;
+            align-items: center;
+        }
+        canvas {
+            border: 1px solid #333;
+            background: #0a0a1a;
+            cursor: grab;
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
+        }
+        canvas:active {
+            cursor: grabbing;
+        }
+        button {
+            padding: 0.4rem 0.8rem;
+            border: none;
+            border-radius: 4px;
+            background: #2a2a4a;
+            color: #fff;
+            cursor: pointer;
+            font-family: monospace;
+            transition: background 0.2s;
+        }
+        button:hover {
+            background: #3a3a6a;
+        }
+        input[type="color"] {
+            width: 30px;
+            height: 30px;
+            border: none;
+            background: transparent;
+            cursor: pointer;
+        }
+        /* 跨浏览器兼容的滑块样式 */
+        input[type="range"] {
+            cursor: pointer;
+            width: 220px;
+            /* 重置默认样式 */
+            -webkit-appearance: none;
+            -moz-appearance: none;
+            appearance: none;
+            background: #2a2a4a;
+            height: 6px;
+            border-radius: 3px;
+            outline: none;
+        }
+        /* Chrome/Safari/Edge 滑块拇指样式 */
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #ffffff;
+            border: 2px solid #4a4a7a;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        input[type="range"]::-webkit-slider-thumb:hover {
+            background: #cccccc;
+        }
+        /* Firefox 滑块轨道样式修正 */
+        input[type="range"]::-moz-range-track {
+            background: #2a2a4a;
+            height: 6px;
+            border-radius: 3px;
+            border: none;
+        }
+        /* Firefox 滑块拇指样式 */
+        input[type="range"]::-moz-range-thumb {
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #ffffff;
+            border: 2px solid #4a4a7a;
+            cursor: pointer;
+            transition: background 0.2s;
+            border: none;
+        }
+        input[type="range"]::-moz-range-thumb:hover {
+            background: #cccccc;
+        }
+        /* IE/Edge 兼容（旧版） */
+        input[type="range"]::-ms-track {
+            width: 220px;
+            height: 6px;
+            background: transparent;
+            border-color: transparent;
+            color: transparent;
+        }
+        input[type="range"]::-ms-fill-lower {
+            background: #2a2a4a;
+            border-radius: 3px;
+        }
+        input[type="range"]::-ms-fill-upper {
+            background: #2a2a4a;
+            border-radius: 3px;
+        }
+        input[type="range"]::-ms-thumb {
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #ffffff;
+            border: 2px solid #4a4a7a;
+            cursor: pointer;
+        }
+        input[type="range"]::-ms-thumb:hover {
+            background: #cccccc;
+        }
+        input[type="range"]::-ms-tooltip {
+            display: none;
+        }
+        label {
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+    <div class="controls">
+        <div class="control-item">
+            <!-- 前50%（0~10）=慢速，后50%（10~20）=中速→极速 -->
+            速度: <input type="range" id="speed" min="0.00001" max="20.0" step="0.00001" value="0.1">
+        </div>
+        <div class="control-item">
+            大小: <input type="range" id="size" min="50" max="1000" step="1" value="150">
+        </div>
+        <div class="control-item">
+            线条颜色: <input type="color" id="lineColorPicker" value="#ffffff">
+        </div>
+        <div class="control-item color-group">
+            <label>圆心点:</label><input type="color" id="centerPointColor" value="#ff4444">
+            <label>A点:</label><input type="color" id="aPointColor" value="#44ff44">
+            <label>B点:</label><input type="color" id="bPointColor" value="#4444ff">
+        </div>
+        <div class="control-item">
+            <button id="pauseBtn">暂停</button>
+            <button id="clearBtn">清除轨迹</button>
+        </div>
+    </div>
+    <canvas id="canvas" width="1200" height="1200"></canvas>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const speedSlider = document.getElementById('speed');
+        const sizeSlider = document.getElementById('size');
+        const lineColorPicker = document.getElementById('lineColorPicker');
+        const pauseBtn = document.getElementById('pauseBtn');
+        const clearBtn = document.getElementById('clearBtn');
+        
+        const centerPointColor = document.getElementById('centerPointColor');
+        const aPointColor = document.getElementById('aPointColor');
+        const bPointColor = document.getElementById('bPointColor');
+
+        // 核心参数
+        let θ = 0;
+        let speed = parseFloat(speedSlider.value);
+        let scale = parseFloat(sizeSlider.value);
+        const baseCenter = { x: canvas.width / 2, y: canvas.height / 2 };
+        let canvasOffset = { x: 0, y: 0 };
+        let isPaused = false;
+        let lineColor = lineColorPicker.value;
+        
+        // 大尺寸标记点
+        let pointColors = {
+            center: centerPointColor.value,
+            a: aPointColor.value,
+            b: bPointColor.value
+        };
+        const POINT_SIZES = {
+            center: 4,
+            a: 4,
+            b: 5
+        };
+
+        // 超小固定步长（保证圆润）
+        const BASE_THETA_STEP = 0.0005;
+        // 轨迹点存储
+        let rawTrailPoints = []; 
+        let scaledTrailPoints = []; 
+
+        // 拖动相关
+        let isDragging = false;
+        let dragStart = { x: 0, y: 0 };
+
+        // 无虚边+圆润配置
+        ctx.imageSmoothingEnabled = false;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.miterLimit = 2;
+        ctx.lineWidth = 1;
+
+        // 更新缩放轨迹点
+        function updateScaledTrail() {
+            scaledTrailPoints = rawTrailPoints.map(p => ({
+                x: Math.round((baseCenter.x + canvasOffset.x + p.x * scale) * 10) / 10,
+                y: Math.round((baseCenter.y + canvasOffset.y - p.y * scale) * 10) / 10
+            }));
+        }
+
+        // 事件监听
+        speedSlider.addEventListener('input', () => {
+            speed = parseFloat(speedSlider.value);
+        });
+        sizeSlider.addEventListener('input', () => {
+            scale = parseFloat(sizeSlider.value);
+            updateScaledTrail();
+        });
+        lineColorPicker.addEventListener('input', () => {
+            lineColor = lineColorPicker.value;
+        });
+        centerPointColor.addEventListener('input', () => {
+            pointColors.center = centerPointColor.value;
+        });
+        aPointColor.addEventListener('input', () => {
+            pointColors.a = aPointColor.value;
+        });
+        bPointColor.addEventListener('input', () => {
+            pointColors.b = bPointColor.value;
+        });
+
+        pauseBtn.addEventListener('click', () => {
+            isPaused = !isPaused;
+            pauseBtn.textContent = isPaused ? '继续' : '暂停';
+        });
+        clearBtn.addEventListener('click', () => {
+            rawTrailPoints = [];
+            scaledTrailPoints = [];
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+        });
+
+        // 拖动事件
+        canvas.addEventListener('mousedown', (e) => {
+            isDragging = true;
+            const rect = canvas.getBoundingClientRect();
+            dragStart.x = e.clientX - rect.left - canvasOffset.x;
+            dragStart.y = e.clientY - rect.top - canvasOffset.y;
+        });
+        canvas.addEventListener('mousemove', (e) => {
+            if (!isDragging) return;
+            const rect = canvas.getBoundingClientRect();
+            canvasOffset.x = e.clientX - rect.left - dragStart.x;
+            canvasOffset.y = e.clientY - rect.top - dragStart.y;
+            updateScaledTrail();
+            if (isPaused) renderFrame();
+        });
+        canvas.addEventListener('mouseup', () => isDragging = false);
+        canvas.addEventListener('mouseleave', () => isDragging = false);
+
+        // 绘制标记点（独立函数，保证绘制层级）
+        function drawSolidPoint(pos, radius, color) {
+            ctx.save();
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            ctx.arc(pos.x, pos.y, radius, 0, Math.PI * 2, false);
+            ctx.fill();
+            ctx.closePath();
+            ctx.restore();
+        }
+
+        // 核心逻辑：50%滑块=慢速+均匀调速+点在最上层
+        function renderFrame() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // 关键：分段线性映射，严格实现50%滑块对应慢速
+            let stepCount;
+            if (speed <= 10) {
+                // 前50%滑块（0~10）：慢速区间，精细调节（系数20，极慢→慢）
+                stepCount = Math.max(1, Math.round(speed * 20));
+            } else {
+                // 后50%滑块（10~20）：中速→极速，均匀过渡（从200→2000步）
+                stepCount = Math.round(200 + (speed - 10) * 180);
+            }
+
+            let currentθ = θ;
+            let lastPointB = null;
+
+            // 遍历小步长，保证圆润
+            if (!isPaused) {
+                for (let i = 0; i < stepCount; i++) {
+                    const pointA = { x: Math.cos(currentθ), y: Math.sin(currentθ) };
+                    const pointC = { x: Math.cos(Math.PI * currentθ), y: Math.sin(Math.PI * currentθ) };
+                    const pointB = { x: pointA.x + pointC.x, y: pointA.y + pointC.y };
+                    
+                    rawTrailPoints.push({ ...pointB });
+                    lastPointB = pointB;
+                    currentθ += BASE_THETA_STEP;
+                }
+                θ = currentθ;
+                updateScaledTrail();
+            }
+
+            // 计算所有绘制坐标
+            const currentRenderθ = θ;
+            const pointA = { x: Math.cos(currentRenderθ), y: Math.sin(currentRenderθ) };
+            const pointC = { x: Math.cos(Math.PI * currentRenderθ), y: Math.sin(Math.PI * currentRenderθ) };
+            const pointB = lastPointB || { x: pointA.x + pointC.x, y: pointA.y + pointC.y };
+
+            const canvasO = { 
+                x: Math.round((baseCenter.x + canvasOffset.x) * 10) / 10, 
+                y: Math.round((baseCenter.y + canvasOffset.y) * 10) / 10 
+            };
+            const canvasA = { 
+                x: Math.round((canvasO.x + pointA.x * scale) * 10) / 10, 
+                y: Math.round((canvasO.y - pointA.y * scale) * 10) / 10 
+            };
+            const canvasB = { 
+                x: Math.round((canvasO.x + pointB.x * scale) * 10) / 10, 
+                y: Math.round((canvasO.y - pointB.y * scale) * 10) / 10 
+            };
+
+            // 绘制顺序：轨迹线 → 实时线条 → 标记点（点在最上层）
+            // 1. 轨迹线（最底层）
+            if (scaledTrailPoints.length > 1) {
+                ctx.save();
+                ctx.strokeStyle = lineColor;
+                ctx.beginPath();
+                ctx.moveTo(scaledTrailPoints[0].x, scaledTrailPoints[0].y);
+                for (let i = 1; i < scaledTrailPoints.length; i++) {
+                    ctx.lineTo(scaledTrailPoints[i].x, scaledTrailPoints[i].y);
+                }
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            // 2. 实时线条（中间层）
+            ctx.save();
+            ctx.strokeStyle = lineColor;
+            ctx.beginPath();
+            ctx.moveTo(canvasO.x, canvasO.y);
+            ctx.lineTo(canvasA.x, canvasA.y);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(canvasA.x, canvasA.y);
+            ctx.lineTo(canvasB.x, canvasB.y);
+            ctx.stroke();
+            ctx.restore();
+
+            // 3. 标记点（最上层，永不遮挡）
+            drawSolidPoint(canvasO, POINT_SIZES.center, pointColors.center);
+            drawSolidPoint(canvasA, POINT_SIZES.a, pointColors.a);
+            drawSolidPoint(canvasB, POINT_SIZES.b, pointColors.b);
+
+            requestAnimationFrame(renderFrame);
+        }
+
+        // 初始化
+        updateScaledTrail();
+        renderFrame();
+    </script>
+</body>
+</html>
